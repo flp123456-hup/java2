@@ -27,13 +27,12 @@
 
       <!-- 播放器：有片头曲视频时用真实播放器，否则走模拟播放 -->
       <div class="player" :class="{ playing: isPlaying }" :style="{ background: active.gradient }">
-        <template v-if="active.videoUrl">
+        <template v-if="episodeUrl">
           <video
             v-if="isPlaying"
-            :key="currentEp"
+            :key="currentEp + '|' + episodeUrl"
             ref="realVideo"
             class="real-video"
-            :src="active.videoUrl"
             controls
             autoplay
             @ended="onVideoEnded"
@@ -45,7 +44,7 @@
             title="放大 / 全屏"
           >⛶ 放大</button>
           <button class="big-play" v-else @click="play">▶</button>
-          <div class="play-tip" v-if="!isPlaying">点击 ▶ 播放片头曲《{{ active.openingSong }}》，开始观看《{{ active.title }}》</div>
+          <div class="play-tip" v-if="!isPlaying">点击 ▶ 开始观看《{{ active.title }}》 第 {{ currentEp }} 集</div>
         </template>
         <template v-else>
           <div class="play-bg">{{ active.emoji }}</div>
@@ -97,6 +96,14 @@
         >{{ n }}</button>
       </div>
 
+      <!-- 分享：复制当前剧集的观看链接 -->
+      <div class="share-bar">
+        <button class="share-btn" @click="copyCurrentLink">
+          🔗 {{ copied ? '已复制链接' : '复制本集观看链接' }}
+        </button>
+        <span class="share-hint">发给别人，点开直接看《{{ active.title }}》第 {{ currentEp }} 集</span>
+      </div>
+
       <!-- 标签页：演员资料 / 剧情简介 -->
       <div class="tabs">
         <button :class="{ on: tab === 'cast' }" @click="tab = 'cast'">🎭 演员资料（{{ (active.cast || []).length }}）</button>
@@ -135,10 +142,13 @@
 </template>
 
 <script setup>
-import { ref, computed, reactive, watch } from 'vue'
+import { ref, computed, reactive, watch, nextTick, onBeforeUnmount } from 'vue'
 import { resolveActorAvatar } from '../mediaData.js'
 import { fetchDanmaku, postDanmaku } from '../danmakuApi.js'
 import { addHistory } from '../watchHistory.js'
+import { resolveEpisodeUrl } from '../episodeLinks.js'
+import { buildShareLink, copyText } from '../shareLink.js'
+import { attachSource, detachSource } from '../hlsPlayer.js'
 
 const emit = defineEmits(['open-actor'])
 
@@ -163,8 +173,8 @@ function stopTimer() {
   if (timer) { clearInterval(timer); timer = null }
 }
 function play() {
-  // 有真实片头视频：直接交给 <video> 播放，不走模拟计时
-  if (active.value && active.value.videoUrl) {
+  // 有可播放的分集链接（脚本总会给出兜底链接）：交给 <video> 播放，不走模拟计时
+  if (episodeUrl.value) {
     isPlaying.value = true
     stopTimer()
     return
@@ -200,8 +210,8 @@ function chooseEp(n) {
   currentEp.value = n
   curSec.value = 0
   progress.value = 0
-  if (active.value && active.value.videoUrl) {
-    // :key 随 currentEp 变化会重新挂载 <video>，实现换集重新播放
+  if (episodeUrl.value) {
+    // :key 随 集数+链接 变化会重新挂载 <video>，实现换集重新播放对应集
     isPlaying.value = true
     return
   }
@@ -218,6 +228,23 @@ const epCount = computed(() => {
   return m ? parseInt(m[0], 10) : 20
 })
 
+// 当前集的真实播放链接：换集时随 currentEp 变化，<video :key> 会重新挂载并播放
+const episodeUrl = computed(() =>
+  active.value ? resolveEpisodeUrl(active.value, currentEp.value) : ''
+)
+
+// ---- 分享：复制本集观看链接 ----
+const copied = ref(false)
+let copiedTimer = null
+async function copyCurrentLink() {
+  if (!active.value) return
+  const link = buildShareLink(active.value.title, currentEp.value)
+  const ok = await copyText(link)
+  copied.value = ok
+  clearTimeout(copiedTimer)
+  copiedTimer = setTimeout(() => { copied.value = false }, 2000)
+}
+
 // ---- 弹窗视频放大 / 全屏 ----
 const realVideo = ref(null)
 function enlarge() {
@@ -226,6 +253,16 @@ function enlarge() {
   const fn = v.requestFullscreen || v.webkitRequestFullscreen || v.msRequestFullscreen
   if (fn) { try { fn.call(v) } catch (e) {} }
 }
+
+// 绑定播放源：video 是 v-if + :key 动态挂载，等 DOM 更新后拿到新元素再绑定
+// （m3u8 走 hls.js、mp4 走原生，由 hlsPlayer 统一处理）
+watch([isPlaying, episodeUrl, currentEp], async () => {
+  await nextTick()
+  if (isPlaying.value && realVideo.value) {
+    attachSource(realVideo.value, episodeUrl.value)
+  }
+})
+onBeforeUnmount(() => detachSource(realVideo.value))
 
 // ===================== 弹幕 =====================
 const dmOn = ref(true)
@@ -285,7 +322,7 @@ function sendDanmaku() {
 watch(currentEp, loadDanmaku)
 
 // 打开某部剧的播放 / 详情弹窗（供父组件调用）
-function open(m) {
+function open(m, startEp) {
   active.value = {
     ...m,
     genres: Array.isArray(m.genres) ? m.genres : (m.genres || '').split(',').filter(Boolean),
@@ -297,7 +334,9 @@ function open(m) {
   }
   tab.value = 'cast'
   isPlaying.value = false
-  currentEp.value = 1
+  // 分享链接可指定起始集，限制在 1~总集数范围内
+  const total = Number(String(active.value.episodes || '').match(/\d+/)?.[0]) || 1
+  currentEp.value = Math.min(Math.max(1, Number(startEp) || 1), total)
   curSec.value = 0
   progress.value = 0
   stopTimer()
@@ -420,6 +459,14 @@ defineExpose({ open, close: closeDrama })
 }
 .ep:hover { border-color: #7b8cff; }
 .ep.on { background: linear-gradient(135deg,#7b8cff,#b14dff); color: #fff; border-color: transparent; }
+
+.share-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 16px; }
+.share-btn {
+  border: 1px solid rgba(123,140,255,.55); background: rgba(123,140,255,.16); color: #dfe4ff;
+  border-radius: 8px; padding: 7px 14px; font-size: 13px; cursor: pointer; font-weight: 700;
+}
+.share-btn:hover { background: rgba(123,140,255,.3); }
+.share-hint { font-size: 12px; color: #9aa3c7; }
 
 .tabs { display: flex; gap: 10px; margin-bottom: 14px; }
 .tabs button {

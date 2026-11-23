@@ -284,7 +284,11 @@ import ActorPage from './ActorPage.vue'
 import brainIcon from '../assets/brain-icon.jpg'
 import pandaIcon from '../assets/panda-icon.jpg'
 
-defineProps({ username: String })
+const props = defineProps({
+  username: String,
+  startDrama: { type: String, default: '' },  // 分享链接：要自动打开的剧名
+  startEp: { type: Number, default: 1 }       // 分享链接：要跳转的集数
+})
 const emit = defineEmits(['logout', 'open-admin', 'open-media', 'open-video', 'open-brain', 'search'])
 
 // 影视数据准备（Mock 兜底 / 后端拉取 / 浮萍补齐）统一放在 mediaHelpers.js
@@ -368,6 +372,12 @@ onMounted(async () => {
   dramas.value = await fetchDramas()
   kidsMedia.value = await fetchKids()
   varietyMedia.value = await fetchVariety()
+  // 分享链接：数据就绪后自动打开指定剧集并跳到指定集
+  if (props.startDrama) {
+    const all = [...dramas.value, ...kidsMedia.value, ...varietyMedia.value]
+    const target = all.find(m => (m.title || '') === props.startDrama)
+    if (target && dramaModal.value) dramaModal.value.open(target, props.startEp)
+  }
 })
 
 // 点击「搜索」→ 跳转到独立的搜索页（带关键词），由 App.vue 切换 mode

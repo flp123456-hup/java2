@@ -17,7 +17,7 @@
         <video
           ref="videoEl"
           class="video"
-          :src="media.videoUrl"
+          :key="currentEp + '|' + episodeUrl"
           controls
           autoplay
           playsinline
@@ -97,9 +97,11 @@
 </template>
 
 <script setup>
-import { ref, computed, reactive, watch, onMounted } from 'vue'
+import { ref, computed, reactive, watch, onMounted, nextTick, onBeforeUnmount } from 'vue'
 import { resolveActorAvatar, actorSegmentStart } from '../mediaData.js'
 import { fetchDanmaku, postDanmaku } from '../danmakuApi.js'
+import { resolveEpisodeUrl } from '../episodeLinks.js'
+import { attachSource, detachSource } from '../hlsPlayer.js'
 
 const props = defineProps({
   media: { type: Object, required: true }
@@ -109,12 +111,23 @@ defineEmits(['close', 'open-actor'])
 const videoEl = ref(null)
 const currentEp = ref(1)
 
-// 只显示前 12 个选集按钮，避免太长
+// 显示全部剧集（容器可滚动，不再只显示前 12 集）
 const epButtons = computed(() => {
-  const total = props.media.episodes || 1
-  const n = Math.min(total, 12)
+  const raw = props.media.episodes || 1
+  const n = Math.max(1, Number(String(raw).match(/\d+/)?.[0]) || 1)
   return Array.from({ length: n }, (_, i) => i + 1)
 })
+
+// 当前集的真实播放链接：换集时随 currentEp 变化，<video :key> 重新挂载并播放对应集
+const episodeUrl = computed(() => resolveEpisodeUrl(props.media, currentEp.value))
+
+// 绑定播放源：video 带 :key 会换集重新挂载，等 DOM 更新后拿到新元素再绑定
+// （m3u8 走 hls.js、mp4 走原生，由 hlsPlayer 统一处理）
+watch(episodeUrl, async () => {
+  await nextTick()
+  if (videoEl.value) attachSource(videoEl.value, episodeUrl.value)
+}, { immediate: true })
+onBeforeUnmount(() => detachSource(videoEl.value))
 
 // ===================== 弹幕 =====================
 const dmOn = ref(true)
@@ -325,12 +338,14 @@ onMounted(loadDanmaku)
 }
 .cast-go:hover { background: #ffd479; color: #14141c; }
 
-/* 选集 */
+/* 选集：全部剧集可滚动浏览 */
 .ep-list {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   padding: 14px 18px;
+  max-height: 132px;
+  overflow-y: auto;
 }
 .ep {
   min-width: 40px;

@@ -1,6 +1,6 @@
 <template>
   <!-- 首页：全屏星空，不再套用登录页的草地/云朵容器 -->
-  <HomeView v-if="mode === 'home'" :username="currentUser" @logout="onLogout" @open-admin="onOpenAdmin" @open-media="onOpenMedia" @open-video="onOpenVideoFromHome" @open-brain="onOpenBrain" @search="onSearch" />
+  <HomeView v-if="mode === 'home'" :username="currentUser" :start-drama="startDrama" :start-ep="startEp" @logout="onLogout" @open-admin="onOpenAdmin" @open-media="onOpenMedia" @open-video="onOpenVideoFromHome" @open-brain="onOpenBrain" @search="onSearch" />
 
   <!-- 脑力运动：高数闯关答题 -->
   <BrainTraining v-else-if="mode === 'brain'" @close="onBrainClose" />
@@ -28,7 +28,9 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
+import { readShareParams } from './shareLink.js'
+import { loadEpisodeLinks } from './episodeLinks.js'
 import LoginCard from './components/LoginCard.vue'
 import RegisterCard from './components/RegisterCard.vue'
 import HomeView from './components/HomeView.vue'
@@ -45,6 +47,21 @@ const currentUser = ref('')
 const searchKw = ref('')
 // 记录短视频是从哪个页面进的（'home' 首页 / 'media' 电视剧页），关闭时返回对应页面
 const videoFrom = ref('home')
+
+// 分享链接：点开 ?drama=剧名&ep=集数 时直接进入首页并自动播放指定集
+const startDrama = ref('')
+const startEp = ref(1)
+onMounted(async () => {
+  // 先把数据库里的分集播放链接加载到内存（后端未启动也不影响本地兜底）
+  await loadEpisodeLinks()
+  const p = readShareParams()
+  if (p.drama) {
+    startDrama.value = p.drama
+    startEp.value = p.ep
+    currentUser.value = '游客'
+    mode.value = 'home'
+  }
+})
 
 function onLoginSuccess(name) {
   currentUser.value = name // 记录登录用户名

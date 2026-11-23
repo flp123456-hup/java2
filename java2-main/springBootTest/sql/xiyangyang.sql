@@ -1,7 +1,7 @@
 /*
  Navicat Premium Dump SQL
 
- Source Server         : localhost_3306
+ Source Server         : test
  Source Server Type    : MySQL
  Source Server Version : 80039 (8.0.39)
  Source Host           : localhost:3306
@@ -11,7 +11,7 @@
  Target Server Version : 80039 (8.0.39)
  File Encoding         : 65001
 
- Date: 18/11/2026 09:58:49
+ Date: 23/11/2026 11:50:44
 */
 
 SET NAMES utf8mb4;
@@ -174,6 +174,29 @@ INSERT INTO `drama` VALUES (18, '沉香如屑·沉香重华', '古装,仙侠,爱
 INSERT INTO `drama` VALUES (19, '嫁金钗', '古装,爱情', 2026, 8.5, 9800, '30集', '热播', '💍', 'linear-gradient(135deg,#f6d365,#fda085)', '/covers/jiajinchai.jpg', '承安伯府真千金魏娆幼年被换流落市井，为救养母假嫁战伤世子陆濯，智斗冒牌千金。', '[{\"name\":\"田曦薇\",\"role\":\"魏娆 / 君黛\",\"emoji\":\"💍\",\"bio\":\"承安伯府真千金，市井中坚韧成长，智斗冒牌千金。\"},{\"name\":\"闫桉\",\"role\":\"陆濯\",\"emoji\":\"🛡️\",\"bio\":\"战伤世子，被魏娆真情打动渐生情愫。\"},{\"name\":\"刘小北\",\"role\":\"戚仲恺\",\"emoji\":\"⚔️\",\"bio\":\"陆家相关角色，剧情张力十足。\"},{\"name\":\"潘珺雅\",\"role\":\"碧桃\",\"emoji\":\"🌿\",\"bio\":\"魏娆侍女，忠心耿耿暗护主。\"}]', '2026-10-28 09:43:21');
 
 -- ----------------------------
+-- Table structure for episode_link
+-- ----------------------------
+DROP TABLE IF EXISTS `episode_link`;
+CREATE TABLE `episode_link`  (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `drama_title` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '' COMMENT '剧名',
+  `episode` int NOT NULL DEFAULT 1 COMMENT '集数',
+  `play_url` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '' COMMENT '播放地址',
+  `source_name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '' COMMENT '来源名称',
+  `source_page` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '' COMMENT '来源页面URL',
+  `enabled` tinyint NOT NULL DEFAULT 1 COMMENT '是否启用',
+  `create_time` datetime NULL DEFAULT CURRENT_TIMESTAMP COMMENT '录入时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE INDEX `uk_drama_ep`(`drama_title` ASC, `episode` ASC) USING BTREE,
+  INDEX `idx_drama`(`drama_title` ASC) USING BTREE
+) ENGINE = InnoDB AUTO_INCREMENT = 2 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '分集播放链接表' ROW_FORMAT = Dynamic;
+
+-- ----------------------------
+-- Records of episode_link
+-- ----------------------------
+INSERT INTO `episode_link` VALUES (1, '长月烬明', 1, '/videos/changyue.mp4', '本站演示', 'https://www.willhacker.net/play/334100800/6/1.html', 1, '2026-11-23 11:04:16');
+
+-- ----------------------------
 -- Table structure for kids
 -- ----------------------------
 DROP TABLE IF EXISTS `kids`;
@@ -219,7 +242,7 @@ CREATE TABLE `login_record`  (
   `create_time` datetime NULL DEFAULT CURRENT_TIMESTAMP COMMENT '录入时间',
   PRIMARY KEY (`id`) USING BTREE,
   INDEX `idx_login_time`(`login_time` ASC) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 74 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '用户登录记录表（用于统计登录人数/次数）' ROW_FORMAT = DYNAMIC;
+) ENGINE = InnoDB AUTO_INCREMENT = 79 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '用户登录记录表（用于统计登录人数/次数）' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of login_record
@@ -297,6 +320,11 @@ INSERT INTO `login_record` VALUES (70, 'xx', '2026-11-11 20:33:26', '2026-11-11 
 INSERT INTO `login_record` VALUES (71, 'xx', '2026-11-18 08:40:36', '2026-11-18 08:40:36');
 INSERT INTO `login_record` VALUES (72, 'xx', '2026-11-18 09:04:03', '2026-11-18 09:04:03');
 INSERT INTO `login_record` VALUES (73, 'xx', '2026-11-18 09:35:18', '2026-11-18 09:35:18');
+INSERT INTO `login_record` VALUES (74, 'xx', '2026-11-23 10:38:16', '2026-11-23 10:38:16');
+INSERT INTO `login_record` VALUES (75, 'xx', '2026-11-23 10:50:26', '2026-11-23 10:50:26');
+INSERT INTO `login_record` VALUES (76, 'xx', '2026-11-23 11:05:08', '2026-11-23 11:05:08');
+INSERT INTO `login_record` VALUES (77, 'xx', '2026-11-23 11:14:34', '2026-11-23 11:14:34');
+INSERT INTO `login_record` VALUES (78, 'xx', '2026-11-23 11:47:46', '2026-11-23 11:47:46');
 
 -- ----------------------------
 -- Table structure for media_segment
