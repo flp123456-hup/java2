@@ -20,11 +20,11 @@
       <!-- ===== 选卷界面 ===== -->
       <section v-if="stage === 'select'" class="select-panel">
         <h2>选择一套试卷，开始闯关</h2>
-        <p class="sub">一道一道来，答对自动下一题，答错显示答案后再进入下一题。</p>
+        <p class="sub">词汇卡：给英文写中文、给中文写英文，答对自动下一张；其他试卷题型同理。</p>
         <div class="paper-cards">
           <button
             v-for="p in papers"
-            :key="p.year"
+            :key="p.year + p.title"
             class="paper-card"
             @click="startPaper(p)"
           >
@@ -35,7 +35,7 @@
           </button>
         </div>
         <div class="tip-box">
-          💡 单选 / 判断点选即自动判分；多选题勾选后点「提交答案」（全对才得分）；主观题作答后点「我答对了」或「看答案」自评。答对自动下一题，答错显示答案后再下一题。
+          💡 词汇卡直接输入答案后按回车或点「提交答案」，中文意思答出一个即可；单选 / 判断点选即判分；多选题勾选后提交；主观题自评。答对自动下一题。
         </div>
       </section>
 
@@ -55,7 +55,7 @@
         <!-- 题目卡片 -->
         <div class="q-card">
           <div class="q-head">
-            <span class="q-type" :class="'t-' + currentQ.type">{{ typeLabel(currentQ.type) }}</span>
+            <span class="q-type" :class="'t-' + (currentQ.type === 'vocab' ? 'vocab' : currentQ.type)">{{ typeLabel(currentQ.type) }}</span>
             <span v-if="currentQ.subject" class="q-subject">{{ currentQ.subject }}</span>
             <span class="q-no">#{{ index + 1 }}</span>
           </div>
@@ -66,7 +66,7 @@
             <div class="passage-text">{{ currentQ.passage }}</div>
           </div>
 
-          <div class="q-text" v-html="render(currentQ.q)"></div>
+          <div class="q-text" :class="{ 'vocab-q': currentQ.type === 'vocab' }" v-html="render(currentQ.q)"></div>
 
           <!-- 选择题选项 -->
           <div v-if="currentQ.type === 'choice'" class="options">
@@ -119,6 +119,26 @@
               <span class="opt-mark" v-if="locked && jb.value === currentQ.answer">✓</span>
               <span class="opt-mark wrong" v-else-if="locked && jb.value === picked">✗</span>
             </button>
+          </div>
+
+          <!-- 词汇卡：输入答案，回车提交 -->
+          <div v-else-if="currentQ.type === 'vocab'" class="vocab-area">
+            <div class="vocab-hint">
+              {{ currentQ.direction === 'en2cn' ? '写出它的中文意思（多个意思写一个即可）' : '写出对应的英文单词' }}
+            </div>
+            <div class="vocab-row">
+              <input
+                ref="vocabInput"
+                v-model="typedAnswer"
+                class="vocab-input"
+                :disabled="locked"
+                :placeholder="currentQ.direction === 'en2cn' ? '例如：能力' : '例如：ability'"
+                @keyup.enter="submitVocab"
+              />
+              <button class="vocab-submit" :disabled="locked || !typedAnswer.trim()" @click="submitVocab">
+                提交答案 ↵
+              </button>
+            </div>
           </div>
 
           <!-- 计算/证明题自评 -->
@@ -174,17 +194,18 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue'
 import katex from 'katex'
 import 'katex/dist/katex.min.css'
 import { papers as mathPapers } from '../brainQuestions.js'
 import { publicPapers } from '../brainQuestionsPublic.js'
+import { vocabPapers, isVocabAnswerCorrect } from '../brainVocabulary.js'
 import brainIcon from '../assets/brain-icon.jpg'
 import greatIcon from '../assets/great.png'
 import cheerIcon from '../assets/cheer.gif'
 
-// 高数卷 + 公共课卷合并，共 4 套
-const papers = [...mathPapers, ...publicPapers]
+// 词汇卡放最前面，后面接高数卷 + 公共课卷
+const papers = [...vocabPapers, ...mathPapers, ...publicPapers]
 
 const emit = defineEmits(['close'])
 
@@ -231,6 +252,8 @@ const answered = ref(0)
 const locked = ref(false)
 const picked = ref(-1)          // 选择：选项下标；判断：true/false
 const multiPicked = ref([])     // 多选：已选选项下标数组
+const typedAnswer = ref('')     // 词汇卡：用户输入的答案
+const vocabInput = ref(null)    // 词汇卡输入框，用于自动聚焦
 const showGreat = ref(false)    // 答对：弹出「太棒了」图片
 const showWrong = ref(null)     // 答错：{ answerText }，弹「加油」动图 + 答案
 let advanceTimer = null         // 自动进入下一题的定时器
@@ -252,6 +275,7 @@ const total = computed(() => questions.value.length)
 const currentQ = computed(() => questions.value[index.value])
 
 function typeLabel(t) {
+  if (t === 'vocab') return currentQ.value?.direction === 'en2cn' ? '英译中' : '中译英'
   return { choice: '单选题', multi: '多选题', judge: '判断题', solve: '主观题' }[t] || '题目'
 }
 
@@ -275,8 +299,12 @@ function resetQuestion() {
   locked.value = false
   picked.value = currentQ.value && currentQ.value.type === 'judge' ? null : -1
   multiPicked.value = []
+  typedAnswer.value = ''
   showGreat.value = false
   showWrong.value = null
+  if (currentQ.value?.type === 'vocab') {
+    nextTick(() => vocabInput.value?.focus())
+  }
 }
 
 function optClass(oi) {
@@ -386,6 +414,13 @@ function pickJudge(val) {
 function selfGrade(ok) {
   if (locked.value) return
   showResult(ok, currentQ.value.answer)
+}
+
+function submitVocab() {
+  if (locked.value || !typedAnswer.value.trim()) return
+  const q = currentQ.value
+  const ok = isVocabAnswerCorrect(typedAnswer.value, q)
+  showResult(ok, q.answerText)
 }
 
 function restart() {
@@ -520,9 +555,11 @@ function backToSelect() {
 .t-multi { background: rgba(255,140,200,.32); }
 .t-judge { background: rgba(255,196,110,.3); }
 .t-solve { background: rgba(120,230,180,.28); }
+.t-vocab { background: rgba(255,170,110,.3); }
 .q-subject { font-size: 12px; padding: 3px 10px; border-radius: 999px; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.2); }
 .q-no { opacity: .5; font-size: 13px; margin-left: auto; }
 .q-text { font-size: 20px; line-height: 1.9; margin-bottom: 26px; }
+.q-text.vocab-q { font-size: 34px; font-weight: 700; letter-spacing: 1px; margin-bottom: 20px; }
 .q-text :deep(br) { display: block; content: ''; margin-top: 4px; }
 
 /* 阅读短文 */
@@ -590,6 +627,43 @@ function backToSelect() {
 .judge-options { flex-direction: row; }
 .judge-opt { flex: 1; justify-content: center; }
 .judge-opt .opt-key { font-size: 22px; }
+
+/* 词汇卡输入 */
+.vocab-area { text-align: center; }
+.vocab-hint { font-size: 14px; opacity: .7; margin-bottom: 14px; }
+.vocab-row { display: flex; gap: 12px; }
+.vocab-input {
+  flex: 1;
+  min-width: 0;
+  padding: 14px 18px;
+  border-radius: 12px;
+  border: 1px solid rgba(255,255,255,.3);
+  background: rgba(255,255,255,.08);
+  color: #fff;
+  font-size: 18px;
+  outline: none;
+  transition: border-color .15s, background .15s;
+}
+.vocab-input::placeholder { color: rgba(255,255,255,.35); }
+.vocab-input:focus { border-color: #ffaa6e; background: rgba(255,255,255,.13); }
+.vocab-input:disabled { opacity: .5; }
+.vocab-submit {
+  padding: 0 26px;
+  border: none;
+  border-radius: 12px;
+  background: linear-gradient(90deg, #ffaa6e, #ff6ec4);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.vocab-submit:hover:not(:disabled) { filter: brightness(1.12); }
+.vocab-submit:disabled { opacity: .4; cursor: default; }
+@media (max-width: 640px) {
+  .vocab-row { flex-direction: column; }
+  .vocab-submit { padding: 13px; }
+}
 
 /* 自评 */
 .solve-area { text-align: center; }
